@@ -1,0 +1,22 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+python-dotenv
+origins = [
+    "null",  # for local file:// testing
+    "http://localhost",
+    "http://127.0.0.1",
+    "http://localhost:8080",
+    # 👇 add your EC2 public IP (HTTP only)
+    "http://54.87.58.195",
+]
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # 👈 Accept requests from ANY origin
+    allow_credentials=True,
+    allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc.)
+    allow_headers=["*"],  # Allow all headers
+)

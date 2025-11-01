@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Oviya Health — CHD Risk</title>
+
+  <!-- Tailwind (CDN), Chart.js -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* Small customizations */
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    .modal-overlay { transition: background-color .25s ease; }
+    .result-card { transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s; }
+    .result-card:hover { transform: translateY(-6px); box-shadow: 0 10px 25px rgba(0,0,0,.12); }
+    .chart-canvas { min-height: 220px; height: 320px; width: 100%; }
+    /* Make charts stack vertically when small screens and reveal one-by-one using margin */
+    .chart-wrapper { margin-bottom: 2rem; opacity: 0; transform: translateY(16px); transition: opacity .45s ease, transform .45s ease; }
+    .chart-wrapper.visible { opacity: 1; transform: translateY(0); }
+    /* Fancy risk banner */
+    .risk-banner { position: relative; overflow: hidden; border-radius: 12px; padding: 1.25rem; color: white; }
+    .risk-banner .decoration { position: absolute; right: -40px; top: -40px; opacity: .12; width: 240px; height: 240px; transform: rotate(20deg); }
+    .icon-large { width: 84px; height: 84px; }
+    /* limit history cards size */
+    .history-card { max-width: 720px; margin: 0 auto; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+  <div class="container mx-auto p-6 max-w-6xl">
+    <h1 class="text-4xl font-extrabold text-center mb-4">Oviya Health</h1>
+    <p class="text-center text-slate-600 mb-8">CHD risk survey — submit values and get a quick analysis plus recommendations.</p>
+
+    <div class="flex justify-center gap-4 mb-6">
+      <button id="btnSurvey" class="px-4 py-2 bg-blue-600 text-white rounded shadow hover:bg-blue-700">Take Survey</button>
+      <button id="btnDashboard" class="px-4 py-2 bg-emerald-600 text-white rounded shadow hover:bg-emerald-700">Dashboard</button>
+    </div>
+
+    <!-- Survey -->
+    <div id="surveyArea" class="bg-white rounded-lg shadow p-6 max-w-3xl mx-auto">
+      <form id="surveyForm" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input name="name" placeholder="Full name" required class="border rounded px-3 py-2 w-full" />
+          <input name="age" type="number" placeholder="Age" required min="1" max="120" class="border rounded px-3 py-2 w-full" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select name="gender" required class="border rounded px-3 py-2 w-full">
+            <option value="">Gender</option>
+            <option value="male">Male</option><option value="female">Female</option><option value="other">Other</option>
+          </select>
+          <input name="education" type="number" min="1" max="4" placeholder="Education 1-4" required class="border rounded px-3 py-2 w-full" />
+          <div class="flex gap-2">
+            <input name="height" type="number" placeholder="Height (cm)" required class="border rounded px-3 py-2 w-full" />
+            <input name="weight" type="number" placeholder="Weight (kg)" required class="border rounded px-3 py-2 w-full" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select name="currentSmoker" required class="border rounded px-3 py-2 w-full">
+            <option value="">Smoker?</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+          <input name="cigsPerDay" type="number" min="0" value="0" placeholder="Cigs/day" required class="border rounded px-3 py-2 w-full" />
+          <select name="bpMeds" required class="border rounded px-3 py-2 w-full">
+            <option value="">On BP meds?</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select name="prevalentStroke" required class="border rounded px-3 py-2 w-full">
+            <option value="">Had stroke?</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+          <select name="prevalentHyp" required class="border rounded px-3 py-2 w-full">
+            <option value="">Hypertensive?</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+          <select name="diabetes" required class="border rounded px-3 py-2 w-full">
+            <option value="">Diabetes?</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input name="totChol" type="number" placeholder="Total cholesterol (mg/dL)" required class="border rounded px-3 py-2 w-full" />
+          <input name="sysBP" type="number" placeholder="Systolic BP" required class="border rounded px-3 py-2 w-full" />
+          <input name="diaBP" type="number" placeholder="Diastolic BP" required class="border rounded px-3 py-2 w-full" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input name="heartRate" type="number" placeholder="Heart rate (bpm)" required class="border rounded px-3 py-2 w-full" />
+          <input name="glucose" type="number" placeholder="Glucose (mg/dL)" required class="border rounded px-3 py-2 w-full" />
+        </div>
+
+        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700">Submit & Analyze</button>
+      </form>
+    </div>
+
+    <!-- Result modal (hidden by default) -->
+    <div id="resultModal" class="fixed inset-0 hidden z-50 flex items-center justify-center">
+      <div id="overlay" class="absolute inset-0 modal-overlay bg-black/50"></div>
+      <div id="resultBox" class="relative w-full max-w-3xl p-6 z-10">
+        <!-- content is injected dynamically -->
+      </div>
+    </div>
+
+    <!-- Dashboard area -->
+    <div id="dashboardArea" class="hidden mt-8">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div id="cardParticipants" class="bg-white rounded shadow p-4 text-center"></div>
+        <div id="cardAvgBMI" class="bg-white rounded shadow p-4 text-center"></div>
+        <div id="cardAvgAge" class="bg-white rounded shadow p-4 text-center"></div>
+        <div id="cardCHD" class="bg-white rounded shadow p-4 text-center"></div>
+      </div>
+
+      <div class="space-y-8">
+        <div class="chart-wrapper" id="chartAgeWrap">
+          <div class="bg-white rounded shadow p-4">
+            <h3 class="font-semibold mb-3">Age distribution</h3>
+            <canvas id="chartAge" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-wrapper" id="chartGenderWrap">
+          <div class="bg-white rounded shadow p-4">
+            <h3 class="font-semibold mb-3">Gender distribution (0 = female, 1 = male)</h3>
+            <canvas id="chartGender" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-wrapper" id="chartChdWrap">
+          <div class="bg-white rounded shadow p-4">
+            <h3 class="font-semibold mb-3">CHD risk breakdown</h3>
+            <canvas id="chartChd" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-wrapper" id="chartRiskWrap">
+          <div class="bg-white rounded shadow p-4">
+            <h3 class="font-semibold mb-3">Key risk factors</h3>
+            <canvas id="chartRisk" class="chart-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- History (recent 5) -->
+      <div class="mt-8 bg-white rounded shadow p-4">
+        <h3 class="font-semibold mb-4">Recent submissions (latest 5)</h3>
+        <div id="historyList" class="space-y-3 max-h-96 overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ====== Configuration ====== */
+const API_BASE_URL = 'http://127.0.0.1:8000'; // change if needed
+/* =========================== */
+
+const surveyForm = document.getElementById('surveyForm');
+const resultModal = document.getElementById('resultModal');
+const resultBox = document.getElementById('resultBox');
+const overlay = document.getElementById('overlay');
+
+const btnSurvey = document.getElementById('btnSurvey');
+const btnDashboard = document.getElementById('btnDashboard');
+const surveyArea = document.getElementById('surveyArea');
+const dashboardArea = document.getElementById('dashboardArea');
+
+btnSurvey.addEventListener('click', () => {
+  surveyArea.classList.remove('hidden');
+  dashboardArea.classList.add('hidden');
+});
+btnDashboard.addEventListener('click', async () => {
+  surveyArea.classList.add('hidden');
+  dashboardArea.classList.remove('hidden');
+  await loadDashboardAndHistory();
+});
+
+/* Utility: compute BMI */
+function computeBMI(weightKg, heightCm) {
+  if (!weightKg || !heightCm) return null;
+  const h = heightCm / 100;
+  if (h <= 0) return null;
+  return +(weightKg / (h*h)).toFixed(1);
+}
+
+/* Render result modal */
+function showResult(response) {
+  // response: the JSON returned by backend (schemas.SurveyResponse)
+  const bmi = response.bmi ?? computeBMI(response.weight, response.height);
+  const isRisk = Number(response.chd_prediction) === 1;
+  const name = response.name || 'Participant';
+
+  // Determine badges / icon
+  const iconUrl = isRisk
+    ? 'https://img.icons8.com/fluency/96/high-risk.png' // caution icon
+    : 'https://img.icons8.com/emoji/96/check-mark-emoji.png'; // checkmark
+
+  // Build tailored advice text
+  const adv = [];
+  if (isRisk) {
+    adv.push(`<strong>Please consult a healthcare professional as soon as possible.</strong>`);
+    // personalized suggestions based on fields
+    if (response.currentSmoker && String(response.currentSmoker).toLowerCase() === 'yes') {
+      adv.push('If you smoke — consider quitting. Smoking cessation greatly reduces CHD risk.');
+    }
+    if (response.bpMeds && String(response.bpMeds).toLowerCase() !== 'yes' && Number(response.sysBP) >= 140) {
+      adv.push('Your blood pressure readings are high — discuss blood pressure control with your doctor.');
+    }
+    if (response.diabetes && String(response.diabetes).toLowerCase() === 'yes') {
+      adv.push('Manage your diabetes (glucose control) and follow your diabetes care plan.');
+    }
+    if (Number(response.totChol) && Number(response.totChol) > 240) {
+      adv.push('High cholesterol detected — lifestyle changes and possibly lipid medications may be needed.');
+    }
+    // general lifestyle items
+    adv.push('Adopt heart-healthy habits: Mediterranean-style diet, regular aerobic exercise (30 min most days), reduce processed foods and sodium.');
+    adv.push('Medication adherence, regular check-ups, and monitoring are key.');
+  } else {
+    adv.push('Good news — your predicted 10-year CHD risk is low.');
+    adv.push('Keep a healthy lifestyle: balanced diet, regular exercise, avoid smoking, and routine check-ups.');
+    if (response.currentSmoker && String(response.currentSmoker).toLowerCase() === 'yes') {
+      adv.push('Even though current prediction is low, quitting smoking would greatly improve long-term heart health.');
+    }
+  }
+
+  // Create HTML
+  const bannerColor = isRisk ? 'bg-gradient-to-r from-red-600 to-orange-600' : 'bg-gradient-to-r from-green-600 to-teal-600';
+  const textColor = 'text-white';
+  const createdAt = response.created_at ? new Date(response.created_at).toLocaleString() : '';
+
+  resultBox.innerHTML = `
+    <div class="${bannerColor} risk-banner p-6 shadow-lg">
+      <img class="decoration" src="${isRisk ? 'https://images.unsplash.com/photo-1536305030014-9a3b8a0a7f37?auto=format&fit=crop&w=800&q=40' : 'https://images.unsplash.com/photo-1526256262350-7da7584cf5eb?auto=format&fit=crop&w=800&q=40'}" alt="">
+      <div class="flex gap-4 items-center relative z-10">
+        <img src="${iconUrl}" class="icon-large" alt="${isRisk ? 'risk' : 'ok'}" />
+        <div>
+          <h2 class="text-2xl font-bold">${isRisk ? 'High CHD Risk' : 'Low CHD Risk'}</h2>
+          <p class="mt-1 opacity-90">${name} • ${createdAt}</p>
+        </div>
+        <div class="ml-auto text-right">
+          <p class="text-sm opacity-90">BMI</p>
+          <p class="text-2xl font-semibold">${bmi ?? 'N/A'}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-b-lg p-6 shadow-lg result-card">
+      <div class="grid md:grid-cols-2 gap-4">
+        <div>
+          <h3 class="font-semibold mb-2">Summary</h3>
+          <ul class="text-sm space-y-1 text-slate-700">
+            <li><strong>Age:</strong> ${response.age ?? 'N/A'}</li>
+            <li><strong>Gender:</strong> ${response.gender ?? 'N/A'}</li>
+            <li><strong>Systolic BP:</strong> ${response.sysBP ?? 'N/A'}</li>
+            <li><strong>Diastolic BP:</strong> ${response.diaBP ?? 'N/A'}</li>
+            <li><strong>Total Cholesterol:</strong> ${response.totChol ?? 'N/A'}</li>
+            <li><strong>Diabetes:</strong> ${response.diabetes ?? 'N/A'}</li>
+            <li><strong>Smoker:</strong> ${response.currentSmoker ?? 'N/A'}</li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="font-semibold mb-2">Recommendations</h3>
+          <div class="text-sm text-slate-700 space-y-2">
+            ${adv.map(a => `<p>• ${a}</p>`).join('')}
+          </div>
+
+          <div class="mt-4 flex gap-2">
+            <a href="#" id="closeModalBtn" class="px-4 py-2 bg-slate-200 rounded hover:bg-slate-300">Close</a>
+            <a href="https://www.who.int/news-room/fact-sheets/detail/cardiovascular-diseases-(cvds)" target="_blank" class="px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600">Learn more</a>
+            ${isRisk ? `<a href="#" id="actionSave" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700">Book appointment</a>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // overlay color tint
+  resultModal.classList.remove('hidden');
+  overlay.style.backgroundColor = isRisk ? 'rgba(120,12,10,0.55)' : 'rgba(6,95,70,0.45)';
+
+  // Wire up close button
+  document.getElementById('closeModalBtn').addEventListener('click', (e) => {
+    e.preventDefault();
+    hideResult();
+  });
+  // optional booking placeholder
+  const actionSave = document.getElementById('actionSave');
+  if (actionSave) {
+    actionSave.addEventListener('click', (e) => {
+      e.preventDefault();
+      alert('This would open the appointment flow in a real app. For now, please consult a clinician.');
+    });
+  }
+}
+
+function hideResult() {
+  resultModal.classList.add('hidden');
+  resultBox.innerHTML = '';
+}
+
+/* Close on clicking outside content */
+overlay.addEventListener('click', hideResult);
+
+/* Form submission */
+surveyForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(surveyForm);
+  const data = Object.fromEntries(fd.entries());
+
+  // coerce numeric fields
+  data.age = parseInt(data.age);
+  data.education = parseInt(data.education);
+  data.height = parseFloat(data.height);
+  data.weight = parseFloat(data.weight);
+  data.cigsPerDay = parseInt(data.cigsPerDay) || 0;
+  data.totChol = parseFloat(data.totChol);
+  data.sysBP = parseFloat(data.sysBP);
+  data.diaBP = parseFloat(data.diaBP);
+  data.heartRate = parseFloat(data.heartRate);
+  data.glucose = parseFloat(data.glucose);
+
+  // quick client-side BMI compute and validation
+  data.bmi = computeBMI(data.weight, data.height);
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/submit-survey`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(()=>({detail:'Server error'}));
+      throw new Error(e.detail || 'Submission failed');
+    }
+    const json = await res.json();
+    // show result modal with backend response (should include prediction)
+    showResult(json);
+    // optionally navigate to dashboard
+    // load dashboard so new submission appears
+    await loadDashboardAndHistory();
+
+  } catch (err) {
+    alert('Submission error: ' + err.message);
+    console.error(err);
+  }
+});
+
+/* ===== Dashboard & history ===== */
+
+async function loadDashboardAndHistory() {
+  try {
+    const r = await fetch(`${API_BASE_URL}/dashboard-stats`);
+    if (!r.ok) throw new Error('Could not fetch dashboard');
+    const stats = await r.json();
+    renderDashboardCards(stats);
+    // set up intersection observers to lazy-render charts on scroll
+    setupLazyCharts(stats);
+
+    // load history and show recent 5
+    const rh = await fetch(`${API_BASE_URL}/all-responses`);
+    if (!rh.ok) throw new Error('Could not fetch history');
+    const allResponses = await rh.json();
+    renderHistory(allResponses);
+  } catch (err) {
+    console.error(err);
+    alert('Dashboard load error: ' + err.message);
+  }
+}
+
+function renderDashboardCards(stats) {
+  document.getElementById('cardParticipants').innerHTML = `<h4 class="text-sm">Total participants</h4><p class="text-3xl font-bold text-blue-600">${stats.total_participants}</p>`;
+  document.getElementById('cardAvgBMI').innerHTML = `<h4 class="text-sm">Avg BMI</h4><p class="text-3xl font-bold text-emerald-600">${stats.avg_bmi}</p>`;
+  document.getElementById('cardAvgAge').innerHTML = `<h4 class="text-sm">Avg Age</h4><p class="text-3xl font-bold text-purple-600">${stats.avg_age}</p>`;
+  document.getElementById('cardCHD').innerHTML = `<h4 class="text-sm">CHD risk (%)</h4><p class="text-3xl font-bold text-red-600">${stats.chd_risk_percentage}%</p>`;
+}
+
+/* Chart creation helpers — we create charts only once per canvas */
+const createdCharts = {};
+
+function createAgeChart(el, stats) {
+  if (createdCharts.age) return;
+  createdCharts.age = new Chart(el, {
+    type: 'bar',
+    data: {
+      labels: Object.keys(stats.age_distribution),
+      datasets: [{ label: 'Count', data: Object.values(stats.age_distribution) }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+}
+
+function createGenderChart(el, stats) {
+  if (createdCharts.gender) return;
+  // The user requested pie mapping where 0 = women and 1 = men.
+  // The backend might return 'male'/'female' or numeric keys. We try to normalize.
+  const gd = stats.gender_distribution;
+  const labels = Object.keys(gd);
+  const values = Object.values(gd);
+
+  // If keys are '0' and '1', convert to meaningful labels
+  let labelsProcessed = labels;
+  if (labels.includes('0') || labels.includes('1')) {
+    labelsProcessed = labels.map(k => k === '0' ? 'Female (0)' : k === '1' ? 'Male (1)' : k);
+  }
+
+  createdCharts.gender = new Chart(el, {
+    type: 'pie',
+    data: {
+      labels: labelsProcessed,
+      datasets: [{ data: values }]
+    },
+    options: { responsive: true }
+  });
+}
+
+function createChdChart(el, stats) {
+  if (createdCharts.chd) return;
+  createdCharts.chd = new Chart(el, {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(stats.chd_breakdown),
+      datasets: [{ data: Object.values(stats.chd_breakdown) }]
+    },
+    options: { responsive: true }
+  });
+}
+
+function createRiskChart(el, stats) {
+  if (createdCharts.risk) return;
+  createdCharts.risk = new Chart(el, {
+    type: 'bar',
+    data: {
+      labels: Object.keys(stats.risk_factor_prevalence),
+      datasets: [{ label: '#', data: Object.values(stats.risk_factor_prevalence) }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+}
+
+/* Lazy chart rendering using IntersectionObserver so they appear one-by-one while scrolling */
+function setupLazyCharts(stats) {
+  const observers = [
+    { wrapId: 'chartAgeWrap', create: () => createAgeChart(document.getElementById('chartAge'), stats) },
+    { wrapId: 'chartGenderWrap', create: () => createGenderChart(document.getElementById('chartGender'), stats) },
+    { wrapId: 'chartChdWrap', create: () => createChdChart(document.getElementById('chartChd'), stats) },
+    { wrapId: 'chartRiskWrap', create: () => createRiskChart(document.getElementById('chartRisk'), stats) }
+  ];
+
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const id = entry.target.id;
+        const obs = observers.find(o => o.wrapId === id);
+        if (obs) {
+          entry.target.classList.add('visible');
+          obs.create();
+          io.unobserve(entry.target);
+        }
+      }
+    });
+  }, { threshold: 0.25 });
+
+  observers.forEach(o => {
+    const el = document.getElementById(o.wrapId);
+    if (el) io.observe(el);
+  });
+}
+
+/* Render recent 5 history items (latest first) */
+function renderHistory(allResponses) {
+  // sort by created_at if present, otherwise keep order and reverse
+  let list = Array.isArray(allResponses) ? allResponses.slice() : [];
+  list.sort((a,b) => {
+    if (a.created_at && b.created_at) return new Date(b.created_at) - new Date(a.created_at);
+    return 0;
+  });
+  list = list.slice(0,5);
+  const html = list.map(r => {
+    // normalize gender presentation
+    const genderLabel = (r.gender === '0' || r.gender === 0) ? 'Female (0)' : (r.gender === '1' || r.gender === 1) ? 'Male (1)' : (r.gender || 'N/A');
+    const when = r.created_at ? new Date(r.created_at).toLocaleString() : '';
+    return `
+      <div class="history-card bg-white p-4 rounded shadow">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-lg font-semibold">${r.name || 'Participant'}</div>
+            <div class="text-sm text-slate-600">${r.age || 'N/A'} yrs • ${genderLabel}</div>
+          </div>
+          <div class="text-right">
+            <div class="${r.chd_prediction == 1 ? 'text-red-600 font-bold' : 'text-green-600 font-bold'}">${r.chd_prediction == 1 ? 'At Risk' : 'Not At Risk'}</div>
+            <div class="text-xs text-slate-500">${when}</div>
+          </div>
+        </div>
+        <div class="mt-2 text-sm text-slate-700">
+          BMI: ${r.bmi ?? 'N/A'} • Chol: ${r.totChol ?? 'N/A'} • BP: ${r.sysBP ?? 'N/A'}/${r.diaBP ?? 'N/A'}
+        </div>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('historyList').innerHTML = html || '<div class="text-slate-500">No recent submissions</div>';
+}
+
+/* Initial load: show survey by default */
+surveyArea.classList.remove('hidden');
+dashboardArea.classList.add('hidden');
+</script>
+
+</body>
+</html>

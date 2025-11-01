@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oviya Health - CHD Risk Survey</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .animate-fadeIn { animation: fadeIn 0.3s ease-in-out; }
+    canvas { max-width: 100%; height: 250px !important; }
+    .chart-container { margin-bottom: 2rem; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <div class="container mx-auto p-4 sm:p-6">
+    <h1 class="text-3xl font-bold mb-6 text-center">Oviya Health - CHD Risk Prediction</h1>
+
+    <!-- Navigation -->
+    <div class="flex justify-center mb-8 space-x-4 flex-wrap">
+      <button id="surveyBtn" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Take Survey</button>
+      <button id="dashboardBtn" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">Dashboard</button>
+    </div>
+
+    <!-- Survey Form -->
+    <div id="surveyForm" class="max-w-3xl mx-auto bg-white shadow-md rounded-lg p-6">
+      <form id="surveyFormElement" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <input type="text" name="name" placeholder="Full Name" class="border p-2 rounded w-full" required>
+          <input type="number" name="age" placeholder="Age" class="border p-2 rounded w-full" required>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+         <select name="gender" class="border p-2 rounded w-full" required>
+  		<option value="">Select Gender</option>
+  		<option value="male">Male</option>
+  		<option value="female">Female</option>
+	 </select>
+
+
+          <input type="number" name="education" placeholder="Education Level (1-4)" class="border p-2 rounded w-full" required>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <input type="number" name="height" placeholder="Height (cm)" class="border p-2 rounded w-full" required>
+          <input type="number" name="weight" placeholder="Weight (kg)" class="border p-2 rounded w-full" required>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <select name="currentSmoker" class="border p-2 rounded w-full" required>
+            <option value="">Current Smoker?</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+          <input type="number" name="cigsPerDay" placeholder="Cigarettes per Day" class="border p-2 rounded w-full" required>
+          <select name="bpMeds" class="border p-2 rounded w-full" required>
+            <option value="">On BP Medication?</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <select name="prevalentStroke" class="border p-2 rounded w-full" required>
+            <option value="">Had Stroke?</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+          <select name="prevalentHyp" class="border p-2 rounded w-full" required>
+            <option value="">Hypertension?</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+          <select name="diabetes" class="border p-2 rounded w-full" required>
+            <option value="">Diabetes?</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <input type="number" name="totChol" placeholder="Total Cholesterol" class="border p-2 rounded w-full" required>
+          <input type="number" name="sysBP" placeholder="Systolic BP" class="border p-2 rounded w-full" required>
+          <input type="number" name="diaBP" placeholder="Diastolic BP" class="border p-2 rounded w-full" required>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <input type="number" name="heartRate" placeholder="Heart Rate" class="border p-2 rounded w-full" required>
+          <input type="number" name="glucose" placeholder="Glucose" class="border p-2 rounded w-full" required>
+        </div>
+        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700">Submit Survey</button>
+      </form>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="hidden max-w-5xl mx-auto mt-6">
+      <div id="statsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
+      <div class="space-y-6 overflow-y-auto max-h-[75vh]">
+        <div class="chart-container"><canvas id="ageChart"></canvas></div>
+        <div class="chart-container"><canvas id="genderChart"></canvas></div>
+        <div class="chart-container"><canvas id="chdChart"></canvas></div>
+        <div class="chart-container"><canvas id="riskChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div id="history" class="hidden mt-8 max-w-4xl mx-auto">
+      <h2 class="text-2xl font-semibold mb-4 text-center">Recent Survey History</h2>
+      <div id="historyList" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE_URL = 'http://127.0.0.1:8000';
+    const surveyForm = document.getElementById('surveyForm');
+    const dashboard = document.getElementById('dashboard');
+    const history = document.getElementById('history');
+
+    document.getElementById('surveyBtn').addEventListener('click', () => {
+      surveyForm.classList.remove('hidden');
+      dashboard.classList.add('hidden');
+      history.classList.add('hidden');
+    });
+
+    document.getElementById('dashboardBtn').addEventListener('click', async () => {
+      surveyForm.classList.add('hidden');
+      dashboard.classList.remove('hidden');
+      history.classList.remove('hidden');
+      await loadDashboard();
+      await loadHistory();
+    });
+
+    // Submit survey
+    document.getElementById('surveyFormElement').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+      Object.keys(data).forEach(k => {
+        if (!isNaN(data[k]) && data[k] !== '') data[k] = parseFloat(data[k]);
+      });
+
+      const response = await fetch(`${API_BASE_URL}/submit-survey`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+
+      // Enhanced result popup
+      const overlay = document.createElement('div');
+      overlay.className = 'fixed inset-0 flex items-center justify-center bg-black bg-opacity-70 backdrop-blur-sm z-50';
+      const resultBox = document.createElement('div');
+      resultBox.className = `p-8 rounded-2xl shadow-2xl text-center w-96 animate-fadeIn ${
+        result.chd_prediction === 1 ? 'bg-red-600 text-white' : 'bg-green-600 text-white'
+      }`;
+      const imgUrl = result.chd_prediction === 1
+        ? 'https://cdn-icons-png.flaticon.com/512/564/564619.png'
+        : 'https://cdn-icons-png.flaticon.com/512/845/845646.png';
+      const advice = result.chd_prediction === 1
+        ? `<p class="mt-3 text-lg font-semibold">You may be at higher risk for CHD.</p>
+           <ul class="text-left mt-3 list-disc list-inside text-sm">
+             <li>Adopt a low-sodium, heart-friendly diet.</li>
+             <li>Exercise at least 30 minutes daily.</li>
+             <li>Avoid smoking & limit alcohol.</li>
+             <li>Get regular BP & glucose checkups.</li>
+           </ul>
+           <p class="mt-4 font-semibold text-yellow-200">⚠️ Please consider consulting a doctor soon.</p>`
+        : `<p class="mt-3 text-lg font-semibold">You have a healthy heart profile 💚</p>
+           <ul class="text-left mt-3 list-disc list-inside text-sm">
+             <li>Keep eating healthy and stay active.</li>
+             <li>Stay consistent with your routine.</li>
+             <li>Check your BP & cholesterol occasionally.</li>
+             <li>Keep smiling — your heart loves it!</li>
+           </ul>`;
+      resultBox.innerHTML = `
+        <img src="${imgUrl}" class="mx-auto mb-4 w-20 h-20">
+        <h2 class="text-2xl font-bold">${result.name}</h2>
+        ${advice}
+        <button class="mt-6 bg-white text-gray-800 font-semibold px-4 py-2 rounded hover:bg-gray-100" id="closePopup">Close</button>
+      `;
+      overlay.appendChild(resultBox);
+      document.body.appendChild(overlay);
+      document.getElementById('closePopup').addEventListener('click', () => overlay.remove());
+      e.target.reset();
+    });
+
+    // Dashboard
+    async function loadDashboard() {
+      const res = await fetch(`${API_BASE_URL}/dashboard-stats`);
+      const stats = await res.json();
+      renderDashboard(stats);
+    }
+
+    function renderDashboard(stats) {
+      document.getElementById('statsContainer').innerHTML = `
+        <div class="bg-white shadow-md rounded p-4 text-center">
+          <h3 class="text-xl font-semibold">Total Participants</h3>
+          <p class="text-3xl font-bold text-blue-600">${stats.total_participants}</p>
+        </div>
+        <div class="bg-white shadow-md rounded p-4 text-center">
+          <h3 class="text-xl font-semibold">Avg Age</h3>
+          <p class="text-3xl font-bold text-green-600">${stats.avg_age}</p>
+        </div>
+        <div class="bg-white shadow-md rounded p-4 text-center">
+          <h3 class="text-xl font-semibold">Avg BMI</h3>
+          <p class="text-3xl font-bold text-purple-600">${stats.avg_bmi}</p>
+        </div>
+        <div class="bg-white shadow-md rounded p-4 text-center">
+          <h3 class="text-xl font-semibold">CHD Risk (%)</h3>
+          <p class="text-3xl font-bold text-red-600">${stats.chd_risk_percentage}</p>
+        </div>
+      `;
+
+      new Chart(document.getElementById('ageChart'), {
+        type: 'bar',
+        data: { labels: Object.keys(stats.age_distribution), datasets: [{ label: 'Age Distribution', data: Object.values(stats.age_distribution) }] },
+      });
+
+      new Chart(document.getElementById('genderChart'), {
+        type: 'pie',
+        data: { labels: ['Female', 'Male'], datasets: [{ data: [stats.gender_distribution[0] || 0, stats.gender_distribution[1] || 0] }] },
+      });
+
+      new Chart(document.getElementById('chdChart'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(stats.chd_breakdown), datasets: [{ data: Object.values(stats.chd_breakdown) }] },
+      });
+
+      new Chart(document.getElementById('riskChart'), {
+        type: 'bar',
+        data: { labels: Object.keys(stats.risk_factor_prevalence), datasets: [{ data: Object.values(stats.risk_factor_prevalence) }] },
+      });
+    }
+
+    // History (last 5)
+    async function loadHistory() {
+      const res = await fetch(`${API_BASE_URL}/all-responses`);
+      const responses = await res.json();
+      const recent = responses.slice(-5).reverse();
+      document.getElementById('historyList').innerHTML = recent.map(r => `
+        <div class="bg-white p-4 rounded shadow">
+          <p><strong>${r.name}</strong> (${r.age} yrs, ${r.gender === 1 ? 'Male' : 'Female'})</p>
+          <p><strong>CHD Risk:</strong> ${r.chd_prediction === 1 ? 'At Risk ⚠️' : 'Not At Risk ✅'}</p>
+          <p><strong>BMI:</strong> ${r.bmi.toFixed(2)}</p>
+          <p class="text-sm text-gray-500">Submitted: ${new Date(r.created_at).toLocaleString()}</p>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
