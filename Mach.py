@@ -57,3 +57,4 @@ print("📈 CV Accuracy:", round(cv_scores.mean(), 3))
 # 8. Save trained model
 joblib.dump(model, "chd_model.pkl")
 print("💾 Model saved as chd_model.pkl")
+#this was the end of the file 
